@@ -1,5 +1,8 @@
 """Load module: Stores cleaned data in a SQL database using SQLAlchemy."""
 
+import os
+import shutil
+import tempfile
 from datetime import datetime
 from pathlib import Path
 import pandas as pd
@@ -15,15 +18,47 @@ from sqlalchemy import (
     func,
     select,
 )
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DB_DIR = PROJECT_ROOT / "db"
 DB_DIR.mkdir(parents=True, exist_ok=True)
 DB_PATH = DB_DIR / "cve_database.db"
-DB_URL = f"sqlite:///{DB_PATH}"
 
-engine = create_engine(DB_URL, echo=False)
+
+def _resolve_db_url() -> str:
+    """Use DATABASE_URL if set; fallback to /tmp SQLite copy if repo db/ is read-only."""
+    env_url = os.getenv("DATABASE_URL", "").strip()
+    if env_url:
+        return env_url
+
+    import sqlite3
+
+    try:
+        if DB_PATH.exists() and not os.access(DB_PATH, os.W_OK):
+            raise PermissionError("DB file is read-only")
+        if not os.access(DB_DIR, os.W_OK):
+            raise PermissionError("DB directory is read-only")
+        con = sqlite3.connect(str(DB_PATH))
+        ver = con.execute("PRAGMA user_version").fetchone()[0]
+        con.execute(f"PRAGMA user_version = {int(ver)}")
+        con.commit()
+        con.close()
+        return f"sqlite:///{DB_PATH}"
+    except Exception:
+        tmp_db = Path(tempfile.gettempdir()) / "cve_database.db"
+        if DB_PATH.exists() and not tmp_db.exists():
+            shutil.copy2(DB_PATH, tmp_db)
+        if tmp_db.exists():
+            os.chmod(tmp_db, 0o644)
+        return f"sqlite:///{tmp_db}"
+
+
+DB_URL = _resolve_db_url()
+
+_connect_args = {"check_same_thread": False, "timeout": 30} if DB_URL.startswith("sqlite") else {}
+engine = create_engine(DB_URL, echo=False, connect_args=_connect_args)
 SessionLocal = sessionmaker(bind=engine)
 Base = declarative_base()
 
@@ -80,7 +115,10 @@ def save_cves_to_db(df):
 
     inserted_count = 0
     updated_count = 0
-    records = df.to_dict(orient="records")
+    records = [
+        {k: (None if pd.isna(v) else v) for k, v in row.items()}
+        for row in df.to_dict(orient="records")
+    ]
 
     with SessionLocal() as session:
         for r in records:
