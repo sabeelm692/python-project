@@ -16,9 +16,28 @@ DATA_RAW_DIR.mkdir(parents=True, exist_ok=True)
 DATA_CLEAN_DIR.mkdir(parents=True, exist_ok=True)
 DB_DIR.mkdir(parents=True, exist_ok=True)
 
+
+def load_env_file(env_path: Path | None = None) -> None:
+    """Load key=value pairs from a local .env file without overriding shell vars."""
+    target = env_path or (PROJECT_ROOT / ".env")
+    if not target.exists():
+        return
+    for raw_line in target.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        key = key.strip()
+        val = val.strip().strip('"').strip("'")
+        if key and key not in os.environ:
+            os.environ[key] = val
+
+
+load_env_file()
+
 # NIST NVD API v2.0
 NVD_API_BASE_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
-NVD_API_KEY = os.getenv("NVD_API_KEY", "")
+NVD_API_KEY = os.getenv("NVD_API_KEY", "").strip()
 
 # NIST limits: max 120 days per request window, max 2000 resultsPerPage
 NVD_MAX_WINDOW_DAYS = 120

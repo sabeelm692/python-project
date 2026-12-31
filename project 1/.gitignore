@@ -30,6 +30,11 @@ wheels/
 # Database (optional if sharing repo without local db)
 # db/*.db
 
+# Secrets / environment variables
+.env
+.env.*
+!.env.example
+
 # IDE / OS
 .DS_Store
 .vscode/
