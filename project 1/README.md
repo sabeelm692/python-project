@@ -118,3 +118,13 @@ To show your teacher that the pipeline is **live and dynamic** (not static):
    * The live progress bar during extraction and Pydantic validation.
    * The stored count increasing.
    * Go to **"⚡ Live Pipeline Logs"** tab to show the new run timestamp and record count recorded in the database audit table!
+
+---
+
+## 🔑 Environment Variables (`.env`)
+
+Copy `project 1/.env.example` to `project 1/.env` and add your NIST NVD API key:
+
+```env
+NVD_API_KEY=your_nvd_api_key_here
+```
